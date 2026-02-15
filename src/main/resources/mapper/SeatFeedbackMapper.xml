@@ -1,0 +1,262 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.studyroom.mapper.SeatFeedbackMapper">
+
+    <!-- 结果映射 -->
+    <resultMap id="BaseResultMap" type="SeatFeedback">
+        <id column="feedback_id" property="feedbackId" />
+        <result column="user_id" property="userId" />
+        <result column="seat_id" property="seatId" />
+        <result column="record_id" property="recordId" />
+        <result column="feedback_type" property="feedbackType" />
+        <result column="title" property="title" />
+        <result column="content" property="content" />
+        <result column="images" property="images" />
+        <result column="status" property="status" />
+        <result column="handler_id" property="handlerId" />
+        <result column="handle_time" property="handleTime" />
+        <result column="handle_remark" property="handleRemark" />
+        <result column="create_time" property="createTime" />
+        <result column="update_time" property="updateTime" />
+        <!-- 关联查询字段 -->
+        <result column="username" property="username" />
+        <result column="real_name" property="realName" />
+        <result column="seat_number" property="seatNumber" />
+        <result column="area" property="area" />
+        <result column="handler_username" property="handlerUsername" />
+    </resultMap>
+
+    <!-- 基础字段列表 -->
+    <sql id="Base_Column_List">
+        f.feedback_id, f.user_id, f.seat_id, f.record_id, f.feedback_type, f.title, f.content, f.images,
+        f.status, f.handler_id, f.handle_time, f.handle_remark, f.create_time, f.update_time
+    </sql>
+
+    <!-- 关联查询字段 -->
+    <sql id="Join_Column_List">
+        <include refid="Base_Column_List"/>,
+        u.username, u.real_name,
+        s.seat_number, s.area,
+        h.username as handler_username
+    </sql>
+
+    <!-- 根据反馈ID查询 -->
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT
+        <include refid="Join_Column_List"/>
+        FROM `seat_feedback` f
+        LEFT JOIN `user` u ON f.user_id = u.user_id
+        LEFT JOIN `seat` s ON f.seat_id = s.seat_id
+        LEFT JOIN `user` h ON f.handler_id = h.user_id
+        WHERE f.feedback_id = #{feedbackId}
+    </select>
+
+    <!-- 根据座位ID查询反馈列表 -->
+    <select id="selectBySeatId" resultMap="BaseResultMap">
+        SELECT
+        <include refid="Join_Column_List"/>
+        FROM `seat_feedback` f
+        LEFT JOIN `user` u ON f.user_id = u.user_id
+        LEFT JOIN `seat` s ON f.seat_id = s.seat_id
+        LEFT JOIN `user` h ON f.handler_id = h.user_id
+        WHERE f.seat_id = #{seatId}
+        ORDER BY f.create_time DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <!-- 统计座位的反馈数量 -->
+    <select id="countBySeatId" resultType="int">
+        SELECT COUNT(*)
+        FROM `seat_feedback`
+        WHERE seat_id = #{seatId}
+    </select>
+
+    <!-- 根据用户ID查询反馈列表 -->
+    <select id="selectByUserId" resultMap="BaseResultMap">
+        SELECT
+        <include refid="Join_Column_List"/>
+        FROM `seat_feedback` f
+        LEFT JOIN `user` u ON f.user_id = u.user_id
+        LEFT JOIN `seat` s ON f.seat_id = s.seat_id
+        LEFT JOIN `user` h ON f.handler_id = h.user_id
+        WHERE f.user_id = #{userId}
+        ORDER BY f.create_time DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <!-- 统计用户的反馈数量 -->
+    <select id="countByUserId" resultType="int">
+        SELECT COUNT(*)
+        FROM `seat_feedback`
+        WHERE user_id = #{userId}
+    </select>
+
+    <!-- 根据用户ID查询反馈列表（支持反馈类型、处理状态筛选） -->
+    <select id="selectByUserIdWithFilter" resultMap="BaseResultMap">
+        SELECT
+        <include refid="Join_Column_List"/>
+        FROM `seat_feedback` f
+        LEFT JOIN `user` u ON f.user_id = u.user_id
+        LEFT JOIN `seat` s ON f.seat_id = s.seat_id
+        LEFT JOIN `user` h ON f.handler_id = h.user_id
+        <where>
+            f.user_id = #{userId}
+            <if test="feedbackType != null">AND f.feedback_type = #{feedbackType}</if>
+            <if test="status != null">AND f.status = #{status}</if>
+        </where>
+        ORDER BY f.create_time DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <!-- 统计用户的反馈数量（支持反馈类型、处理状态筛选） -->
+    <select id="countByUserIdWithFilter" resultType="int">
+        SELECT COUNT(*)
+        FROM `seat_feedback` f
+        <where>
+            f.user_id = #{userId}
+            <if test="feedbackType != null">AND f.feedback_type = #{feedbackType}</if>
+            <if test="status != null">AND f.status = #{status}</if>
+        </where>
+    </select>
+
+    <!-- 条件查询反馈列表（管理员用） -->
+    <select id="selectFeedbackList" resultMap="BaseResultMap">
+        SELECT
+        <include refid="Join_Column_List"/>
+        FROM `seat_feedback` f
+        LEFT JOIN `user` u ON f.user_id = u.user_id
+        LEFT JOIN `seat` s ON f.seat_id = s.seat_id
+        LEFT JOIN `user` h ON f.handler_id = h.user_id
+        <where>
+            <if test="seatId != null">
+                AND f.seat_id = #{seatId}
+            </if>
+            <if test="feedbackType != null">
+                AND f.feedback_type = #{feedbackType}
+            </if>
+            <if test="status != null">
+                AND f.status = #{status}
+            </if>
+        </where>
+        ORDER BY f.create_time DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <!-- 统计符合条件的反馈数量 -->
+    <select id="countFeedbackList" resultType="int">
+        SELECT COUNT(*)
+        FROM `seat_feedback` f
+        <where>
+            <if test="seatId != null">
+                AND f.seat_id = #{seatId}
+            </if>
+            <if test="feedbackType != null">
+                AND f.feedback_type = #{feedbackType}
+            </if>
+            <if test="status != null">
+                AND f.status = #{status}
+            </if>
+        </where>
+    </select>
+
+    <!-- 插入反馈 -->
+    <insert id="insert" parameterType="SeatFeedback" useGeneratedKeys="true" keyProperty="feedbackId">
+        INSERT INTO `seat_feedback` (
+            user_id, seat_id, record_id, feedback_type, title, content, images, status, create_time, update_time
+        ) VALUES (
+            #{userId}, #{seatId}, #{recordId}, #{feedbackType}, #{title}, #{content}, #{images}, #{status}, #{createTime}, #{updateTime}
+        )
+    </insert>
+
+    <!-- 更新反馈 -->
+    <update id="update" parameterType="SeatFeedback">
+        UPDATE `seat_feedback`
+        <set>
+            <if test="feedbackType != null">feedback_type = #{feedbackType},</if>
+            <if test="title != null">title = #{title},</if>
+            <if test="content != null">content = #{content},</if>
+            <if test="images != null">images = #{images},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="handlerId != null">handler_id = #{handlerId},</if>
+            <if test="handleTime != null">handle_time = #{handleTime},</if>
+            <if test="handleRemark != null">handle_remark = #{handleRemark},</if>
+            <if test="updateTime != null">update_time = #{updateTime}</if>
+        </set>
+        WHERE feedback_id = #{feedbackId}
+    </update>
+
+    <!-- 根据反馈ID删除 -->
+    <delete id="deleteById">
+        DELETE FROM `seat_feedback`
+        WHERE feedback_id = #{feedbackId}
+    </delete>
+
+</mapper>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

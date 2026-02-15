@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.studyroom.mapper.MessageMapper">
+
+    <!-- 结果映射 -->
+    <resultMap id="BaseResultMap" type="Message">
+        <id column="message_id" property="messageId" />
+        <result column="user_id" property="userId" />
+        <result column="title" property="title" />
+        <result column="content" property="content" />
+        <result column="type" property="type" />
+        <result column="is_read" property="isRead" />
+        <result column="related_id" property="relatedId" />
+        <result column="is_top" property="isTop" />
+        <result column="create_time" property="createTime" />
+        <result column="read_time" property="readTime" />
+    </resultMap>
+
+    <!-- 基础字段列表 -->
+    <sql id="Base_Column_List">
+        message_id, user_id, title, content, type, is_read, related_id, is_top, create_time, read_time
+    </sql>
+
+    <!-- 插入消息 -->
+    <insert id="insert" parameterType="Message" useGeneratedKeys="true" keyProperty="messageId">
+        INSERT INTO `message` (
+            user_id, title, content, type, is_read, related_id, is_top, create_time
+        ) VALUES (
+            #{userId}, #{title}, #{content}, #{type}, #{isRead}, #{relatedId}, #{isTop}, #{createTime}
+        )
+    </insert>
+
+    <!-- 根据消息ID查询 -->
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM `message`
+        WHERE message_id = #{messageId}
+    </select>
+
+    <!-- 置顶公告：唯一一条 is_top=1 -->
+    <select id="selectPinnedAnnouncement" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM `message`
+        WHERE is_top = 1
+        LIMIT 1
+    </select>
+
+    <!-- 插入置顶公告（仅在没有时调用） -->
+    <insert id="insertPinnedAnnouncement" parameterType="Message" useGeneratedKeys="true" keyProperty="messageId">
+        INSERT INTO `message` (user_id, title, content, type, is_read, related_id, is_top, create_time)
+        VALUES (NULL, #{title}, #{content}, #{type}, 0, NULL, 1, #{createTime})
+    </insert>
+
+    <!-- 更新置顶公告内容 -->
+    <update id="updatePinnedAnnouncement">
+        UPDATE `message`
+        SET title = #{title}, content = #{content}, create_time = #{createTime}
+        WHERE is_top = 1
+    </update>
+
+    <!-- 用户对置顶公告的已读记录 -->
+    <insert id="insertUserMessageRead">
+        INSERT INTO `user_message_read` (user_id, message_id, read_time)
+        VALUES (#{userId}, #{messageId}, #{readTime})
+        ON DUPLICATE KEY UPDATE read_time = #{readTime}
+    </insert>
+
+    <!-- 查询用户是否已读某条消息（置顶公告用） -->
+    <select id="existsUserMessageRead" resultType="int">
+        SELECT COUNT(*) FROM `user_message_read`
+        WHERE user_id = #{userId} AND message_id = #{messageId}
+    </select>
+
+    <!-- 根据用户ID查询消息列表（分页，仅个人消息，不含置顶；置顶由 service 层单独查并拼到首位） -->
+    <select id="selectByUserId" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM `message`
+        WHERE user_id = #{userId}
+        <if test="isRead != null">
+            AND is_read = #{isRead}
+        </if>
+        <if test="type != null">
+            AND type = #{type}
+        </if>
+        ORDER BY create_time DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <!-- 统计用户的消息数量（不含置顶公告） -->
+    <select id="countByUserId" resultType="int">
+        SELECT COUNT(*)
+        FROM `message`
+        WHERE user_id = #{userId}
+        <if test="isRead != null">
+            AND is_read = #{isRead}
+        </if>
+        <if test="type != null">
+            AND type = #{type}
+        </if>
+    </select>
+
+    <!-- 标记消息为已读 -->
+    <update id="markAsRead">
+        UPDATE `message`
+        SET is_read = 1,
+            read_time = #{readTime}
+        WHERE message_id = #{messageId}
+        AND user_id = #{userId}
+    </update>
+
+    <!-- 批量标记消息为已读 -->
+    <update id="markAllAsRead">
+        UPDATE `message`
+        SET is_read = 1,
+            read_time = #{readTime}
+        WHERE user_id = #{userId}
+        AND is_read = 0
+    </update>
+
+    <!-- 删除消息 -->
+    <delete id="deleteById">
+        DELETE FROM `message`
+        WHERE message_id = #{messageId}
+        AND user_id = #{userId}
+    </delete>
+
+    <!-- 统计用户个人消息未读数量（不含置顶公告，置顶由 service 层另算） -->
+    <select id="countUnread" resultType="int">
+        SELECT COUNT(*)
+        FROM `message`
+        WHERE user_id = #{userId}
+        AND is_read = 0
+    </select>
+
+    <!-- 检查是否已发送过指定预约的提醒消息 -->
+    <select id="countReminderMessage" resultType="int">
+        SELECT COUNT(*)
+        FROM `message`
+        WHERE user_id = #{userId}
+        AND type = #{type}
+        AND related_id = #{relatedId}
+    </select>
+
+</mapper>
+
+

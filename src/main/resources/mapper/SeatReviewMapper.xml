@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.studyroom.mapper.SeatReviewMapper">
+
+    <!-- 结果映射 -->
+    <resultMap id="BaseResultMap" type="SeatReview">
+        <id column="review_id" property="reviewId" />
+        <result column="user_id" property="userId" />
+        <result column="seat_id" property="seatId" />
+        <result column="record_id" property="recordId" />
+        <result column="rating" property="rating" />
+        <result column="content" property="content" />
+        <result column="create_time" property="createTime" />
+        <result column="update_time" property="updateTime" />
+        <!-- 关联查询字段 -->
+        <result column="username" property="username" />
+        <result column="real_name" property="realName" />
+        <result column="seat_number" property="seatNumber" />
+        <result column="area" property="area" />
+    </resultMap>
+
+    <!-- 基础字段列表 -->
+    <sql id="Base_Column_List">
+        r.review_id, r.user_id, r.seat_id, r.record_id, r.rating, r.content, r.create_time, r.update_time
+    </sql>
+
+    <!-- 关联查询字段 -->
+    <sql id="Join_Column_List">
+        <include refid="Base_Column_List"/>,
+        u.username, u.real_name,
+        s.seat_number, s.area
+    </sql>
+
+    <!-- 根据评价ID查询 -->
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT
+        <include refid="Join_Column_List"/>
+        FROM `seat_review` r
+        LEFT JOIN `user` u ON r.user_id = u.user_id
+        LEFT JOIN `seat` s ON r.seat_id = s.seat_id
+        WHERE r.review_id = #{reviewId}
+    </select>
+
+    <!-- 根据座位ID查询评价列表 -->
+    <select id="selectBySeatId" resultMap="BaseResultMap">
+        SELECT
+        <include refid="Join_Column_List"/>
+        FROM `seat_review` r
+        LEFT JOIN `user` u ON r.user_id = u.user_id
+        LEFT JOIN `seat` s ON r.seat_id = s.seat_id
+        WHERE r.seat_id = #{seatId}
+        ORDER BY r.create_time DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <!-- 统计座位的评价数量 -->
+    <select id="countBySeatId" resultType="int">
+        SELECT COUNT(*)
+        FROM `seat_review`
+        WHERE seat_id = #{seatId}
+    </select>
+
+    <!-- 计算座位的平均评分 -->
+    <select id="getAverageRating" resultType="double">
+        SELECT AVG(rating) as avg_rating
+        FROM `seat_review`
+        WHERE seat_id = #{seatId}
+    </select>
+
+    <!-- 根据用户ID查询评价列表 -->
+    <select id="selectByUserId" resultMap="BaseResultMap">
+        SELECT
+        <include refid="Join_Column_List"/>
+        FROM `seat_review` r
+        LEFT JOIN `user` u ON r.user_id = u.user_id
+        LEFT JOIN `seat` s ON r.seat_id = s.seat_id
+        WHERE r.user_id = #{userId}
+        ORDER BY r.create_time DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <!-- 统计用户的评价数量 -->
+    <select id="countByUserId" resultType="int">
+        SELECT COUNT(*)
+        FROM `seat_review`
+        WHERE user_id = #{userId}
+    </select>
+
+    <!-- 根据用户ID查询评价列表（支持座位号模糊、评分筛选） -->
+    <select id="selectByUserIdWithFilter" resultMap="BaseResultMap">
+        SELECT
+        <include refid="Join_Column_List"/>
+        FROM `seat_review` r
+        LEFT JOIN `user` u ON r.user_id = u.user_id
+        LEFT JOIN `seat` s ON r.seat_id = s.seat_id
+        <where>
+            r.user_id = #{userId}
+            <if test="seatNumber != null and seatNumber != ''">
+                AND s.seat_number LIKE CONCAT('%', #{seatNumber}, '%')
+            </if>
+            <if test="rating != null">
+                AND r.rating = #{rating}
+            </if>
+        </where>
+        ORDER BY r.create_time DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <!-- 统计用户的评价数量（支持座位号模糊、评分筛选） -->
+    <select id="countByUserIdWithFilter" resultType="int">
+        SELECT COUNT(*)
+        FROM `seat_review` r
+        LEFT JOIN `seat` s ON r.seat_id = s.seat_id
+        <where>
+            r.user_id = #{userId}
+            <if test="seatNumber != null and seatNumber != ''">
+                AND s.seat_number LIKE CONCAT('%', #{seatNumber}, '%')
+            </if>
+            <if test="rating != null">
+                AND r.rating = #{rating}
+            </if>
+        </where>
+    </select>
+
+    <!-- 检查用户是否已评价该座位（如果recordId为null，则查找record_id为NULL的记录） -->
+    <select id="selectByUserSeatRecord" resultMap="BaseResultMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM `seat_review` r
+        WHERE r.user_id = #{userId}
+        AND r.seat_id = #{seatId}
+        <choose>
+            <when test="recordId != null">
+                AND r.record_id = #{recordId}
+            </when>
+            <otherwise>
+                AND r.record_id IS NULL
+            </otherwise>
+        </choose>
+        LIMIT 1
+    </select>
+
+    <!-- 插入评价 -->
+    <insert id="insert" parameterType="SeatReview" useGeneratedKeys="true" keyProperty="reviewId">
+        INSERT INTO `seat_review` (
+            user_id, seat_id, record_id, rating, content, create_time, update_time
+        ) VALUES (
+            #{userId}, #{seatId}, #{recordId}, #{rating}, #{content}, #{createTime}, #{updateTime}
+        )
+    </insert>
+
+    <!-- 更新评价 -->
+    <update id="update" parameterType="SeatReview">
+        UPDATE `seat_review`
+        <set>
+            <if test="rating != null">rating = #{rating},</if>
+            <if test="content != null">content = #{content},</if>
+            <if test="updateTime != null">update_time = #{updateTime}</if>
+        </set>
+        WHERE review_id = #{reviewId}
+    </update>
+
+    <!-- 根据评价ID删除 -->
+    <delete id="deleteById">
+        DELETE FROM `seat_review`
+        WHERE review_id = #{reviewId}
+    </delete>
+
+    <!-- 统计座位评价情况 -->
+    <select id="getSeatReviewStatistics" resultType="java.util.HashMap">
+        SELECT 
+            DATE(create_time) as date,
+            COUNT(*) as review_count,
+            AVG(rating) as avg_rating,
+            SUM(CASE WHEN rating = 5 THEN 1 ELSE 0 END) as rating_5_count,
+            SUM(CASE WHEN rating = 4 THEN 1 ELSE 0 END) as rating_4_count,
+            SUM(CASE WHEN rating = 3 THEN 1 ELSE 0 END) as rating_3_count,
+            SUM(CASE WHEN rating = 2 THEN 1 ELSE 0 END) as rating_2_count,
+            SUM(CASE WHEN rating = 1 THEN 1 ELSE 0 END) as rating_1_count
+        FROM `seat_review`
+        WHERE DATE(create_time) BETWEEN #{startDate} AND #{endDate}
+        GROUP BY DATE(create_time)
+        ORDER BY date
+    </select>
+
+    <!-- 管理员查询评价列表（支持条件筛选） -->
+    <select id="selectReviewList" resultMap="BaseResultMap">
+        SELECT
+        <include refid="Join_Column_List"/>
+        FROM `seat_review` r
+        LEFT JOIN `user` u ON r.user_id = u.user_id
+        LEFT JOIN `seat` s ON r.seat_id = s.seat_id
+        <where>
+            <if test="seatId != null">
+                AND r.seat_id = #{seatId}
+            </if>
+            <if test="rating != null">
+                AND r.rating = #{rating}
+            </if>
+        </where>
+        ORDER BY r.create_time DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <!-- 统计评价列表数量（管理员用） -->
+    <select id="countReviewList" resultType="int">
+        SELECT COUNT(*)
+        FROM `seat_review` r
+        <where>
+            <if test="seatId != null">
+                AND r.seat_id = #{seatId}
+            </if>
+            <if test="rating != null">
+                AND r.rating = #{rating}
+            </if>
+        </where>
+    </select>
+
+</mapper>
+

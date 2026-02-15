@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>智能自习室管理系统</title>
+  <!-- 引入 Element Plus CDN -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus/dist/index.css">
+  <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus/dist/index.full.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      background-color: #f5f7fa;
+    }
+    .header {
+      background-color: #409eff;
+      color: white;
+      padding: 12px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .container {
+      width: 1200px;
+      margin: 20px auto;
+      padding: 20px;
+      background-color: white;
+      border-radius: 8px;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+    }
+    .seat-grid {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 15px;
+      margin-top: 20px;
+    }
+    .seat-item {
+      height: 80px;
+      border-radius: 6px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      cursor: pointer;
+      transition: all 0.3s;
+      border: 1px solid #e6e6e6;
+    }
+    .seat-free {
+      background-color: #f0f9ff;
+      color: #409eff;
+    }
+    .seat-free:hover {
+      background-color: #e6f7ff;
+      border-color: #91d5ff;
+    }
+    .seat-occupied {
+      background-color: #fef0f0;
+      color: #f56c6c;
+      cursor: not-allowed;
+    }
+    .seat-selected {
+      background-color: #409eff;
+      color: white;
+    }
+    .form-group {
+      margin-top: 30px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- 头部 -->
+    <div class="header">
+      <h2>智能自习室管理系统</h2>
+      <el-button type="text" @click="showPersonalCenter" style="color:white">
+        <el-icon><User /></el-icon> 个人中心
+      </el-button>
+    </div>
+
+    <!-- 主容器 -->
+    <div class="container">
+      <!-- 日期选择 -->
+      <el-date-picker
+        v-model="selectedDate"
+        type="date"
+        placeholder="选择预约日期"
+        @change="refreshSeats"
+      ></el-date-picker>
+
+      <!-- 座位区域 -->
+      <h3 style="margin-top:20px"> {{ selectedDate || '请选择日期' }} 座位状态</h3>
+      <div class="seat-grid">
+        <div 
+          class="seat-item"
+          :class="{
+            'seat-free': seat.status === 'free',
+            'seat-occupied': seat.status === 'occupied',
+            'seat-selected': seat.id === selectedSeatId
+          }"
+          v-for="seat in seatList"
+          :key="seat.id"
+          @click="selectSeat(seat)"
+        >
+          座位{{ seat.id }}<br>
+          <span v-if="seat.status === 'occupied'">已预约</span>
+          <span v-else>可预约</span>
+        </div>
+      </div>
+
+      <!-- 预约表单 -->
+      <div class="form-group" v-if="selectedSeatId">
+        <el-form :model="reserveForm" label-width="80px">
+          <el-form-item label="座位号">
+            <el-input v-model="reserveForm.seatId" disabled></el-input>
+          </el-form-item>
+          <el-form-item label="预约日期">
+            <el-input v-model="reserveForm.date" disabled></el-input>
+          </el-form-item>
+          <el-form-item label="预约时段">
+            <el-select v-model="reserveForm.timeSlot" placeholder="选择时段">
+              <el-option label="08:00-12:00" value="08:00-12:00"></el-option>
+              <el-option label="14:00-18:00" value="14:00-18:00"></el-option>
+              <el-option label="19:00-22:00" value="19:00-22:00"></el-option>
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" @click="submitReserve">提交预约</el-button>
+            <el-button @click="cancelSelect">取消选择</el-button>
+          </el-form-item>
+        </el-form>
+      </div>
+    </div>
+
+    <!-- 个人中心弹窗 -->
+    <el-dialog title="我的预约" v-model="centerVisible" width="500px">
+      <el-table :data="myReserveList" border>
+        <el-table-column prop="seatId" label="座位号"></el-table-column>
+        <el-table-column prop="date" label="日期"></el-table-column>
+        <el-table-column prop="timeSlot" label="时段"></el-table-column>
+        <el-table-column label="操作">
+          <template #default="scope">
+            <el-button type="text" @click="cancelReserve(scope.row)">取消预约</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-dialog>
+  </div>
+
+  <script>
+    const { createApp } = Vue
+    const { ElMessage } = ElementPlus
+
+    createApp({
+      setup() {
+        // 响应式数据
+        const selectedDate = Vue.ref('')
+        const selectedSeatId = Vue.ref('')
+        const centerVisible = Vue.ref(false)
+        const seatList = Vue.ref([])
+        const myReserveList = Vue.ref([])
+        const reserveForm = Vue.ref({
+          seatId: '',
+          date: '',
+          timeSlot: ''
+        })
+
+        // 初始化座位数据
+        const initSeats = () => {
+          seatList.value = Array.from({length: 32}, (_, i) => ({
+            id: i + 1,
+            status: Math.random() > 0.3 ? 'free' : 'occupied' // 模拟部分座位已预约
+          }))
+        }
+
+        // 刷新座位状态
+        const refreshSeats = () => {
+          initSeats()
+          selectedSeatId.value = ''
+        }
+
+        // 选择座位
+        const selectSeat = (seat) => {
+          if (seat.status === 'occupied') return
+          selectedSeatId.value = seat.id
+          reserveForm.value.seatId = seat.id
+          reserveForm.value.date = selectedDate.value
+        }
+
+        // 取消选择
+        const cancelSelect = () => {
+          selectedSeatId.value = ''
+          reserveForm.value = { seatId: '', date: '', timeSlot: '' }
+        }
+
+        // 提交预约
+        const submitReserve = () => {
+          if (!reserveForm.value.timeSlot) {
+            ElMessage.warning('请选择预约时段')
+            return
+          }
+          myReserveList.value.push({...reserveForm.value})
+          // 更新座位状态为已预约
+          const targetSeat = seatList.value.find(item => item.id === selectedSeatId.value)
+          if (targetSeat) targetSeat.status = 'occupied'
+          ElMessage.success('预约成功！')
+          cancelSelect()
+        }
+
+        // 显示个人中心
+        const showPersonalCenter = () => {
+          centerVisible.value = true
+        }
+
+        // 取消预约
+        const cancelReserve = (row) => {
+          myReserveList.value = myReserveList.value.filter(item => item.seatId !== row.seatId)
+          // 恢复座位状态为可预约
+          const targetSeat = seatList.value.find(item => item.id === row.seatId)
+          if (targetSeat) targetSeat.status = 'free'
+          ElMessage.info('已取消预约')
+        }
+
+        // 页面加载时初始化
+        initSeats()
+
+        return {
+          selectedDate,
+          selectedSeatId,
+          centerVisible,
+          seatList,
+          myReserveList,
+          reserveForm,
+          refreshSeats,
+          selectSeat,
+          cancelSelect,
+          submitReserve,
+          showPersonalCenter,
+          cancelReserve
+        }
+      }
+    }).use(ElementPlus).mount('#app')
+  </script>
+</body>
+</html>

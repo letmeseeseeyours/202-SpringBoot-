@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.studyroom.mapper.SeatMapper">
+
+    <!-- 结果映射 -->
+    <resultMap id="BaseResultMap" type="Seat">
+        <id column="seat_id" property="seatId" />
+        <result column="seat_number" property="seatNumber" />
+        <result column="area" property="area" />
+        <result column="status" property="status" />
+        <result column="seat_type" property="seatType" />
+        <result column="description" property="description" />
+        <result column="floor" property="floor" />
+        <result column="create_time" property="createTime" />
+        <result column="update_time" property="updateTime" />
+    </resultMap>
+
+    <!-- 基础字段列表 -->
+    <sql id="Base_Column_List">
+        seat_id, seat_number, area, status, seat_type, description, floor, create_time, update_time
+    </sql>
+
+    <!-- 根据座位ID查询座位 -->
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM `seat`
+        WHERE seat_id = #{seatId}
+    </select>
+
+    <!-- 根据区域查询座位列表 -->
+    <select id="selectByArea" resultMap="BaseResultMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM `seat`
+        WHERE area = #{area}
+        ORDER BY seat_number
+    </select>
+
+    <!-- 根据座位编号和区域查询座位 -->
+    <select id="selectBySeatNumberAndArea" resultMap="BaseResultMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM `seat`
+        WHERE seat_number = #{seatNumber}
+        AND area = #{area}
+    </select>
+
+    <!-- 查询所有座位 -->
+    <select id="selectAll" resultMap="BaseResultMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM `seat`
+        ORDER BY area, seat_number
+    </select>
+
+    <!-- 插入座位 -->
+    <insert id="insert" parameterType="Seat" useGeneratedKeys="true" keyProperty="seatId">
+        INSERT INTO `seat` (
+            seat_number, area, status, seat_type, description, floor, create_time, update_time
+        ) VALUES (
+            #{seatNumber}, #{area}, #{status}, #{seatType}, #{description}, #{floor},
+            #{createTime}, #{updateTime}
+        )
+    </insert>
+
+    <!-- 更新座位信息 -->
+    <update id="update" parameterType="Seat">
+        UPDATE `seat`
+        <set>
+            <if test="seatNumber != null">seat_number = #{seatNumber},</if>
+            <if test="area != null">area = #{area},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="seatType != null">seat_type = #{seatType},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="floor != null">floor = #{floor},</if>
+            <if test="updateTime != null">update_time = #{updateTime}</if>
+        </set>
+        WHERE seat_id = #{seatId}
+    </update>
+
+    <!-- 根据座位ID更新座位状态 -->
+    <update id="updateStatus">
+        UPDATE `seat`
+        SET status = #{status},
+            update_time = NOW()
+        WHERE seat_id = #{seatId}
+    </update>
+
+    <!-- 根据座位ID删除座位 -->
+    <delete id="deleteById">
+        DELETE FROM `seat`
+        WHERE seat_id = #{seatId}
+    </delete>
+
+    <!-- 条件查询座位列表（分页） -->
+    <select id="selectSeatList" resultMap="BaseResultMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM `seat`
+        <where>
+            <if test="area != null and area != ''">
+                AND area = #{area}
+            </if>
+            <if test="status != null">
+                AND status = #{status}
+            </if>
+            <if test="seatType != null">
+                AND seat_type = #{seatType}
+            </if>
+            <if test="floor != null">
+                AND floor = #{floor}
+            </if>
+        </where>
+        ORDER BY area, seat_number
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <!-- 统计符合条件的座位数量 -->
+    <select id="countSeatList" resultType="int">
+        SELECT COUNT(*)
+        FROM `seat`
+        <where>
+            <if test="area != null and area != ''">
+                AND area = #{area}
+            </if>
+            <if test="status != null">
+                AND status = #{status}
+            </if>
+            <if test="seatType != null">
+                AND seat_type = #{seatType}
+            </if>
+            <if test="floor != null">
+                AND floor = #{floor}
+            </if>
+        </where>
+    </select>
+
+    <!-- 高级筛选查询座位列表（支持时间段筛选可用座位） -->
+    <select id="selectAvailableSeats" resultMap="BaseResultMap">
+        SELECT DISTINCT
+        <include refid="Base_Column_List"/>
+        FROM `seat` s
+        <where>
+            <if test="area != null and area != ''">
+                AND s.area = #{area}
+            </if>
+            <if test="status != null">
+                AND s.status = #{status}
+            </if>
+            <if test="seatType != null">
+                AND s.seat_type = #{seatType}
+            </if>
+            <if test="floor != null">
+                AND s.floor = #{floor}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (s.seat_number LIKE CONCAT('%', #{keyword}, '%')
+                OR s.description LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <!-- 时间段筛选：排除在指定时间段内已有预约的座位 -->
+            <if test="startTime != null and endTime != null">
+                AND s.seat_id NOT IN (
+                    SELECT DISTINCT r.seat_id
+                    FROM `reservation` r
+                    WHERE r.status = 0
+                    AND (
+                        (r.start_time &lt; #{endTime} AND r.end_time &gt; #{startTime})
+                        OR (r.start_time &lt;= #{startTime} AND r.end_time &gt;= #{endTime})
+                    )
+                    AND (
+                        r.start_time &gt; NOW()
+                        OR (r.start_time &lt;= NOW() AND r.is_checked_in = 1)
+                    )
+                )
+            </if>
+        </where>
+        ORDER BY s.area, s.seat_number
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <!-- 统计符合条件的座位数量（支持时间段筛选） -->
+    <select id="countAvailableSeats" resultType="int">
+        SELECT COUNT(DISTINCT s.seat_id)
+        FROM `seat` s
+        <where>
+            <if test="area != null and area != ''">
+                AND s.area = #{area}
+            </if>
+            <if test="status != null">
+                AND s.status = #{status}
+            </if>
+            <if test="seatType != null">
+                AND s.seat_type = #{seatType}
+            </if>
+            <if test="floor != null">
+                AND s.floor = #{floor}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (s.seat_number LIKE CONCAT('%', #{keyword}, '%')
+                OR s.description LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <!-- 时间段筛选：排除在指定时间段内已有预约的座位 -->
+            <if test="startTime != null and endTime != null">
+                AND s.seat_id NOT IN (
+                    SELECT DISTINCT r.seat_id
+                    FROM `reservation` r
+                    WHERE r.status = 0
+                    AND (
+                        (r.start_time &lt; #{endTime} AND r.end_time &gt; #{startTime})
+                        OR (r.start_time &lt;= #{startTime} AND r.end_time &gt;= #{endTime})
+                    )
+                    AND (
+                        r.start_time &gt; NOW()
+                        OR (r.start_time &lt;= NOW() AND r.is_checked_in = 1)
+                    )
+                )
+            </if>
+        </where>
+    </select>
+
+</mapper>

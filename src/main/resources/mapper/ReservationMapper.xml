@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+  说明：
+  - 这个 XML 目前只作为占位，避免 MyBatis 解析空文件时报错。
+  - 实际的 SQL 映射已经通过注解写在 com.example.studyroom.mapper.ReservationMapper 接口上。
+  - 如果你之后希望把 SQL 挪回 XML，可以在这里按需要补充 <select>/<insert> 等标签。
+-->
+<mapper namespace="com.example.studyroom.mapper.ReservationMapper">
+
+    <!-- 所有语句目前使用注解实现，这里暂时留空 -->
+
+</mapper>
